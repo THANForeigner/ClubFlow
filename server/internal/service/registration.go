@@ -63,12 +63,13 @@ type GoogleProvider interface {
 }
 
 type Registration struct {
-	Service          *Service
-	Mailer           RegistrationMailer
-	CodeSecret       string
-	Google           GoogleProvider
-	GoogleSignUp     bool
-	ExecutiveInvites map[string]string
+	Service           *Service
+	Mailer            RegistrationMailer
+	DirectEmailSignUp bool
+	CodeSecret        string
+	Google            GoogleProvider
+	GoogleSignUp      bool
+	ExecutiveInvites  map[string]string
 }
 
 func (r *Registration) authorizeRole(role, invite, email string) (string, string, error) {
@@ -244,6 +245,47 @@ func (r *Registration) StartEmail(ctx context.Context, in RegistrationInput, pee
 		return "", err
 	}
 	return handle, r.deliverCode(ctx, in.Email, code)
+}
+
+func (r *Registration) RegisterDirect(ctx context.Context, in RegistrationInput, peer string) (RegistrationSession, error) {
+	if !r.DirectEmailSignUp {
+		return RegistrationSession{}, ErrRegistrationUnavailable
+	}
+	in, err := validateRegistration(in)
+	if err != nil {
+		return RegistrationSession{}, err
+	}
+	if (in.Role != "" && in.Role != "applicant") || in.InviteCode != "" {
+		return RegistrationSession{}, domain.NewValidationError("Direct registration is only available for applicant accounts.", map[string]string{"role": "Only applicant registration is enabled."})
+	}
+	now := time.Now()
+	if err := r.Service.Store.CleanupRegistration(ctx, now); err != nil {
+		return RegistrationSession{}, err
+	}
+	if err := r.limit(ctx, "mail-peer", peer, 10, now); err != nil {
+		return RegistrationSession{}, err
+	}
+	if err := r.limit(ctx, "mail-address", in.Email, 3, now); err != nil {
+		return RegistrationSession{}, err
+	}
+	password, err := auth.HashPassword(in.Password)
+	if err != nil {
+		return RegistrationSession{}, err
+	}
+	id := "account-" + opaque()
+	user := domain.User{ID: id, Handle: id, Email: in.Email, Name: in.Name, Role: "applicant"}
+	inserted, err := r.Service.Store.CreateRegisteredUser(ctx, user, password)
+	if err != nil {
+		return RegistrationSession{}, err
+	}
+	if !inserted {
+		return RegistrationSession{}, &domain.AppError{
+			Status:  409,
+			Code:    "CONFLICT",
+			Message: "Unable to create an account with this email. Sign in with your existing account.",
+		}
+	}
+	return r.finish(user, in.ReturnTo, nil)
 }
 
 func (r *Registration) ResendEmail(ctx context.Context, handle, peer string) error {

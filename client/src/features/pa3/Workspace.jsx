@@ -157,7 +157,7 @@ function SignIn({ onSignIn, returnTo, googleError }) {
                 Cổng tuyển thành viên ClubFlow
               </p>
               <p className="text-sm text-slate-500">
-                Sử dụng tài khoản theo vai trò được cấp
+                Đăng nhập bằng tài khoản ClubFlow của bạn
               </p>
             </div>
           </div>
@@ -169,7 +169,7 @@ function SignIn({ onSignIn, returnTo, googleError }) {
             label="Email"
             type="email"
             autoComplete="username"
-            placeholder="name@clubflow.test"
+            placeholder="email@example.com"
             error={fields?.email}
             required
           />
@@ -364,13 +364,11 @@ export default function Workspace({ theme, onToggleTheme }) {
           }
         >
           <PageHeading
-            eyebrow={
-              signingIn ? 'Tài khoản mẫu' : 'ClubFlow · Tuyển thành viên'
-            }
+            eyebrow="ClubFlow · Tuyển thành viên"
             title={title}
             description={
               signingIn
-                ? 'Đăng nhập để tiếp tục với vai trò được cấp.'
+                ? 'Đăng nhập để tiếp tục ứng tuyển hoặc quản lý chiến dịch.'
                 : config?.description
             }
           />

@@ -91,7 +91,7 @@ test('keeps password sign-in available with both signup capabilities disabled', 
   expect(await screen.findByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
 });
 
-test('selects Executive and submits its invitation with registration', async () => {
+test('omits account type selector and registers directly as Applicant', async () => {
   request.mockImplementation(async (path) =>
     path === '/api/auth/capabilities'
       ? { emailSignUp: true, googleSignUp: true, executiveSignUp: true }
@@ -99,18 +99,13 @@ test('selects Executive and submits its invitation with registration', async () 
   );
   window.history.replaceState(null, '', '#/register');
   render(<App />);
-  fireEvent.change(await screen.findByLabelText('Loại tài khoản'), {
-    target: { value: 'executive' },
+  fireEvent.change(await screen.findByLabelText('Họ và tên'), {
+    target: { value: 'Applicant' },
   });
-  const invite = 'example-executive-invite-code-32';
-  fireEvent.change(screen.getByLabelText('Mã mời Ban điều hành'), {
-    target: { value: invite },
-  });
-  fireEvent.change(screen.getByLabelText('Họ và tên'), {
-    target: { value: 'Executive' },
-  });
+  expect(screen.queryByLabelText('Loại tài khoản')).toBeNull();
+  expect(screen.queryByLabelText('Mã mời Ban điều hành')).toBeNull();
   fireEvent.change(screen.getByLabelText('Email'), {
-    target: { value: 'leader@example.test' },
+    target: { value: 'applicant@example.test' },
   });
   fireEvent.change(screen.getByLabelText('Mật khẩu'), {
     target: { value: 'fixture password phrase' },
@@ -118,14 +113,48 @@ test('selects Executive and submits its invitation with registration', async () 
   const googleForm = screen
     .getByRole('button', { name: 'Tiếp tục với Google' })
     .closest('form');
-  expect(new FormData(googleForm).get('role')).toBe('executive');
-  expect(new FormData(googleForm).get('inviteCode')).toBe(invite);
+  expect(new FormData(googleForm).get('role')).toBe('applicant');
+  expect(new FormData(googleForm).get('inviteCode')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
   await screen.findByLabelText('Mã xác minh');
   expect(request).toHaveBeenCalledWith(
     '/api/auth/register',
     expect.objectContaining({
-      body: expect.objectContaining({ role: 'executive', inviteCode: invite }),
+      body: expect.objectContaining({ role: 'applicant' }),
+    }),
+  );
+});
+
+test('completes direct email signup immediately without verification code when emailVerify is false', async () => {
+  request.mockImplementation(async (path) => {
+    if (path === '/api/auth/capabilities')
+      return { emailSignUp: true, emailVerify: false };
+    if (path === '/api/auth/register') return { ...session, returnTo: apply };
+    return {};
+  });
+  window.history.replaceState(null, '', `#${apply}`);
+  render(<App />);
+  fireEvent.click(await screen.findByRole('link', { name: 'Tạo tài khoản' }));
+  fireEvent.change(await screen.findByLabelText('Họ và tên'), {
+    target: { value: 'Applicant' },
+  });
+  fireEvent.change(screen.getByLabelText('Email'), {
+    target: { value: 'direct@example.test' },
+  });
+  fireEvent.change(screen.getByLabelText('Mật khẩu'), {
+    target: { value: 'fixture password phrase' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+  await waitFor(() => expect(window.location.hash).toBe(`#${apply}`));
+  expect(screen.queryByLabelText('Mã xác minh')).toBeNull();
+  expect(request).toHaveBeenCalledWith(
+    '/api/auth/register',
+    expect.objectContaining({
+      body: expect.objectContaining({
+        email: 'direct@example.test',
+        role: 'applicant',
+        returnTo: apply,
+      }),
     }),
   );
 });

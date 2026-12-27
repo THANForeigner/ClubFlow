@@ -48,6 +48,11 @@ func NewFullRouter(pool *pgxpool.Pool, cfg config.Config) (http.Handler, *servic
 	if opts.EmailSignUp {
 		if origin != "" && len(opts.EmailCodeSecret) >= 32 && opts.MailAPIKey != "" && opts.MailFrom != "" {
 			registration.Mailer = registrationprovider.Resend{Key: opts.MailAPIKey, From: opts.MailFrom}
+		} else if origin != "" {
+			if registration.CodeSecret == "" {
+				registration.CodeSecret = cfg.JWTSecret
+			}
+			registration.DirectEmailSignUp = true
 		} else {
 			log.Print("email signup disabled due to incomplete registration configuration")
 		}
