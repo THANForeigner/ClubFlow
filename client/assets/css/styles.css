@@ -232,22 +232,56 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   box-shadow: inset 0 1px 2px rgb(15 23 42 / 3%);
 }
 
-.bento-hero {
+.public-hero-stage {
+  position: relative;
   background-color: #0b2540;
   background-image:
-    radial-gradient(circle at 86% 18%, rgb(56 189 248 / 22%), transparent 46%),
-    radial-gradient(rgb(255 255 255 / 11%) 1px, transparent 1px),
-    linear-gradient(135deg, #0b2540 0%, #0e4166 54%, #0a5b8c 100%);
-  background-size: 100% 100%, 24px 24px, 100% 100%;
+    linear-gradient(
+      180deg,
+      rgb(7 22 40 / 82%) 0%,
+      rgb(9 31 56 / 74%) 55%,
+      rgb(7 22 40 / 84%) 100%
+    ),
+    url("../images/home-hero-bg.webp");
+  background-size: cover;
+  background-position: 62% 48%;
+  background-repeat: no-repeat;
   color: #ffffff;
-  border: 1px solid rgb(125 211 252 / 20%);
-  box-shadow: var(--shadow-hero), inset 0 1px 0 rgb(255 255 255 / 16%);
+  border-bottom: 1px solid rgb(186 230 253 / 18%);
+  box-shadow: inset 0 -24px 48px -28px rgb(6 15 28 / 45%);
+}
+
+@media (min-width: 1024px) {
+  .public-hero-stage {
+    background-image:
+      linear-gradient(
+        100deg,
+        rgb(7 22 40 / 90%) 0%,
+        rgb(9 31 56 / 80%) 40%,
+        rgb(10 38 66 / 44%) 66%,
+        rgb(7 22 40 / 26%) 100%
+      ),
+      linear-gradient(
+        180deg,
+        rgb(7 22 40 / 28%) 0%,
+        transparent 35%,
+        rgb(7 22 40 / 42%) 100%
+      ),
+      url("../images/home-hero-bg.webp");
+    background-position: center 60%;
+  }
+}
+
+.public-hero-card {
+  box-shadow: 0 2px 4px rgb(15 23 42 / 5%), 0 18px 38px -14px rgb(9 30 56 / 16%);
 }
 
 .hero-glass-tile {
-  background: rgb(7 26 46 / 34%);
-  border: 1px solid rgb(186 230 253 / 18%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%);
+  background: rgb(7 24 44 / 52%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgb(186 230 253 / 24%);
+  box-shadow: 0 4px 14px -4px rgb(4 14 28 / 32%), inset 0 1px 0 rgb(255 255 255 / 14%);
 }
 
 .bento-card-accent-0,
@@ -374,13 +408,46 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   border-bottom-color: rgb(56 189 248 / 20%);
 }
 
-[data-theme="dark"] .bento-hero {
-  background-color: #0d1d33;
+[data-theme="dark"] .public-hero-stage {
+  background-color: #091322;
   background-image:
-    radial-gradient(circle at 86% 18%, rgb(56 189 248 / 20%), transparent 48%),
-    radial-gradient(rgb(255 255 255 / 9%) 1px, transparent 1px),
-    linear-gradient(135deg, #0d1d33 0%, #113152 55%, #0c446e 100%);
-  border-color: rgb(56 189 248 / 24%);
+    linear-gradient(
+      180deg,
+      rgb(6 12 24 / 86%) 0%,
+      rgb(8 18 34 / 78%) 55%,
+      rgb(6 12 24 / 90%) 100%
+    ),
+    url("../images/home-hero-bg.webp");
+  border-bottom-color: rgb(56 189 248 / 18%);
+}
+
+@media (min-width: 1024px) {
+  [data-theme="dark"] .public-hero-stage {
+    background-image:
+      linear-gradient(
+        100deg,
+        rgb(6 12 24 / 93%) 0%,
+        rgb(8 20 38 / 82%) 42%,
+        rgb(9 24 44 / 48%) 68%,
+        rgb(6 14 28 / 38%) 100%
+      ),
+      linear-gradient(
+        180deg,
+        rgb(6 12 24 / 36%) 0%,
+        transparent 35%,
+        rgb(6 12 24 / 58%) 100%
+      ),
+      url("../images/home-hero-bg.webp");
+  }
+}
+
+[data-theme="dark"] .public-hero-card {
+  box-shadow: 0 4px 10px rgb(0 0 0 / 45%), 0 22px 44px -14px rgb(0 0 0 / 68%), inset 0 1px 0 rgb(255 255 255 / 7%);
+}
+
+[data-theme="dark"] .hero-glass-tile {
+  background: rgb(8 18 34 / 62%);
+  border-color: rgb(125 211 252 / 22%);
 }
 
 [data-theme="dark"] .university-header,
