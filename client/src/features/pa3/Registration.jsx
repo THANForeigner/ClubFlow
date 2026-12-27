@@ -9,7 +9,6 @@ import { request } from '../../lib/api/request.mjs';
 import {
   ActionMessage,
   Input,
-  Select,
   useAction,
   useResource,
 } from './shared.jsx';
@@ -18,24 +17,16 @@ export function authHref(route, returnTo) {
   return `#/${route}${returnTo ? `?${new URLSearchParams({ returnTo })}` : ''}`;
 }
 
-export function GoogleButton({
-  returnTo,
-  role = 'applicant',
-  inviteCode = '',
-}) {
-  const executive = role === 'executive';
+export function GoogleButton({ returnTo, className = '' }) {
   return (
-    <form action="/api/auth/google/start" method="post">
+    <form
+      action="/api/auth/google/start"
+      method="post"
+      className={className ? 'w-full' : undefined}
+    >
       <input type="hidden" name="returnTo" value={returnTo} />
-      <input type="hidden" name="role" value={role} />
-      {executive && (
-        <input type="hidden" name="inviteCode" value={inviteCode} />
-      )}
-      <Button
-        type="submit"
-        variant="secondary"
-        disabled={executive && !inviteCode}
-      >
+      <input type="hidden" name="role" value="applicant" />
+      <Button type="submit" variant="secondary" className={className}>
         Tiếp tục với Google
       </Button>
     </form>
@@ -44,14 +35,23 @@ export function GoogleButton({
 
 export function SignUpOptions({ returnTo }) {
   const { data } = useResource('/api/auth/capabilities');
+  const canRegister = Boolean(data?.emailSignUp || data?.googleSignUp);
+  const canGoogle = Boolean(data?.googleSignIn);
+  if (!canRegister && !canGoogle) return null;
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {(data?.emailSignUp || data?.googleSignUp) && (
-        <ButtonLink variant="secondary" href={authHref('register', returnTo)}>
+    <div
+      className={`grid gap-2.5 ${canRegister && canGoogle ? 'sm:grid-cols-2' : 'grid-cols-1'}`}
+    >
+      {canRegister && (
+        <ButtonLink
+          variant="secondary"
+          href={authHref('register', returnTo)}
+          className="w-full"
+        >
           Tạo tài khoản
         </ButtonLink>
       )}
-      {data?.googleSignIn && <GoogleButton returnTo={returnTo} />}
+      {canGoogle && <GoogleButton returnTo={returnTo} className="w-full" />}
     </div>
   );
 }
@@ -59,22 +59,22 @@ export function SignUpOptions({ returnTo }) {
 export default function Registration({ returnTo, onSignIn }) {
   const capabilities = useResource('/api/auth/capabilities');
   const [verifying, setVerifying] = React.useState(false);
-  const [role, setRole] = React.useState('applicant');
-  const [inviteCode, setInviteCode] = React.useState('');
   const action = useAction();
   const fields = action.error?.fields;
   const signIn = authHref('signin', returnTo);
-  const executive = role === 'executive';
 
   function register(event) {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(event.currentTarget));
     action.run(async () => {
-      await request('/api/auth/register', {
+      const result = await request('/api/auth/register', {
         method: 'POST',
-        body: { ...body, returnTo, role, ...(executive ? { inviteCode } : {}) },
+        body: { ...body, returnTo, role: 'applicant' },
       });
-      setInviteCode('');
+      if (result?.token && result?.user) {
+        onSignIn(result);
+        return;
+      }
       setVerifying(true);
     });
   }
@@ -122,44 +122,6 @@ export default function Registration({ returnTo, onSignIn }) {
             <Button onClick={capabilities.retry}>Thử lại</Button>
           </div>
         )}
-        {!verifying &&
-          (capabilities.data?.emailSignUp ||
-            capabilities.data?.googleSignUp) && (
-            <>
-              <Select
-                id="register-role"
-                label="Loại tài khoản"
-                value={role}
-                error={fields?.role}
-                disabled={action.busy}
-                onChange={(event) => {
-                  setRole(event.target.value);
-                  setInviteCode('');
-                }}
-              >
-                <option value="applicant">Ứng viên (Applicant)</option>
-                <option
-                  value="executive"
-                  disabled={!capabilities.data.executiveSignUp}
-                >
-                  Ban điều hành (Executive)
-                </option>
-              </Select>
-              {executive && (
-                <Input
-                  id="register-invite"
-                  label="Mã mời Ban điều hành"
-                  type="password"
-                  autoComplete="off"
-                  maxLength={128}
-                  value={inviteCode}
-                  onChange={(event) => setInviteCode(event.target.value)}
-                  disabled={action.busy}
-                  error={fields?.inviteCode}
-                />
-              )}
-            </>
-          )}
         {capabilities.data?.emailSignUp &&
           (verifying ? (
             <form className="space-y-4" onSubmit={verify}>
@@ -220,32 +182,45 @@ export default function Registration({ returnTo, onSignIn }) {
                 error={fields?.email}
                 required
               />
-              <Input
-                id="register-password"
-                name="password"
-                label="Mật khẩu"
-                type="password"
-                autoComplete="new-password"
-                minLength={15}
-                maxLength={72}
-                error={fields?.password}
-                required
-              />
-              <Button
-                type="submit"
-                disabled={action.busy || (executive && !inviteCode)}
-              >
-                Gửi mã xác minh
+              <div className="space-y-1.5">
+                <Input
+                  id="register-password"
+                  name="password"
+                  label="Mật khẩu"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Tối thiểu 15 ký tự"
+                  minLength={15}
+                  maxLength={72}
+                  error={fields?.password}
+                  required
+                />
+                <p className="text-xs text-slate-500">
+                  Mật khẩu cần tối thiểu 15 ký tự để đảm bảo an toàn tài khoản.
+                </p>
+              </div>
+              <Button type="submit" className="w-full" disabled={action.busy}>
+                {capabilities.data?.emailVerify === false
+                  ? 'Tạo tài khoản'
+                  : 'Gửi mã xác minh'}
               </Button>
             </form>
           ))}
         <ActionMessage action={action} />
         {!verifying && capabilities.data?.googleSignUp && (
-          <GoogleButton
-            returnTo={returnTo}
-            role={role}
-            inviteCode={inviteCode}
-          />
+          <>
+            {capabilities.data?.emailSignUp && (
+              <div
+                aria-hidden="true"
+                className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-slate-400"
+              >
+                <span className="h-px flex-1 bg-slate-200" />
+                <span>hoặc</span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+            )}
+            <GoogleButton returnTo={returnTo} className="w-full" />
+          </>
         )}
         {capabilities.data &&
           !capabilities.data.emailSignUp &&

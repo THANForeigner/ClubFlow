@@ -58,13 +58,26 @@ func (s *Store) ResendEmailCode(ctx context.Context, key, code []byte, now time.
 	return tag.RowsAffected() == 1, err
 }
 
-func insertRegisteredUser(ctx context.Context, tx pgx.Tx, user domain.User, password any, now time.Time) (bool, error) {
+func insertRegisteredUser(ctx context.Context, tx pgx.Tx, user domain.User, password, verifiedAt any) (bool, error) {
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO users (id,handle,email,password_hash,name,role,email_verified_at)
 		SELECT $1,$2,$3,$4,$5,$6,$7
 		WHERE $6 IN ('applicant','executive') AND NOT EXISTS (SELECT 1 FROM users WHERE lower(handle)=lower($3))
-		ON CONFLICT DO NOTHING`, user.ID, user.Handle, user.Email, password, user.Name, user.Role, now)
+		ON CONFLICT DO NOTHING`, user.ID, user.Handle, user.Email, password, user.Name, user.Role, verifiedAt)
 	return tag.RowsAffected() == 1, err
+}
+
+func (s *Store) CreateRegisteredUser(ctx context.Context, user domain.User, passwordHash string) (bool, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	inserted, err := insertRegisteredUser(ctx, tx, user, passwordHash, nil)
+	if err != nil || !inserted {
+		return inserted, err
+	}
+	return true, tx.Commit(ctx)
 }
 
 func (s *Store) VerifyEmailAttempt(ctx context.Context, key, code []byte, userID string, executiveEmails []string, now time.Time) (domain.User, string, error) {

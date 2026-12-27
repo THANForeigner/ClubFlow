@@ -30,10 +30,14 @@ func (h *Handler) mountRegistration(r chi.Router) {
 	r.Get("/api/auth/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		registrationHeaders(w)
 		reg := h.Registration
+		emailVerify := reg != nil && reg.Mailer != nil
+		directEmail := reg != nil && reg.DirectEmailSignUp && reg.Mailer == nil
 		WriteJSON(w, http.StatusOK, map[string]bool{
-			"emailSignUp": reg != nil && reg.Mailer != nil, "googleSignIn": reg != nil && reg.Google != nil,
+			"emailSignUp":     emailVerify || directEmail,
+			"emailVerify":     emailVerify,
+			"googleSignIn":    reg != nil && reg.Google != nil,
 			"googleSignUp":    reg != nil && reg.Google != nil && reg.GoogleSignUp,
-			"executiveSignUp": reg != nil && len(reg.ExecutiveInvites) > 0 && (reg.Mailer != nil || reg.Google != nil && reg.GoogleSignUp),
+			"executiveSignUp": reg != nil && len(reg.ExecutiveInvites) > 0 && (emailVerify || reg.Google != nil && reg.GoogleSignUp),
 		})
 	})
 	if h.Registration == nil {
@@ -102,6 +106,15 @@ func (h *Handler) startEmail(w http.ResponseWriter, r *http.Request) {
 	var in service.RegistrationInput
 	if err := DecodeStrictJSON(r, &in); err != nil {
 		WriteError(w, err)
+		return
+	}
+	if h.Registration.Mailer == nil && h.Registration.DirectEmailSignUp {
+		session, err := h.Registration.RegisterDirect(r.Context(), in, service.RegistrationPeer(r.RemoteAddr))
+		if err != nil {
+			writeRegistrationError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusCreated, session)
 		return
 	}
 	attempt, err := h.Registration.StartEmail(r.Context(), in, service.RegistrationPeer(r.RemoteAddr))

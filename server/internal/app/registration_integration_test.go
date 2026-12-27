@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -351,4 +352,76 @@ func TestGoogleRegistrationUsesIdentityAndOneTimeGrant(t *testing.T) {
 	var count int
 	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT count(*) FROM user_identities").Scan(&count))
 	require.Equal(t, 1, count)
+}
+
+func TestDirectEmailRegistrationWithoutMailerCreatesApplicantAndSignsIn(t *testing.T) {
+	dbURL := os.Getenv("TEST_DATABASE_URL")
+	if dbURL == "" {
+		dbURL = os.Getenv("DATABASE_URL")
+	}
+	require.NotEmpty(t, dbURL)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	pool, err := pgxpool.New(ctx, dbURL)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, postgres.Migrate(ctx, pool))
+	_, err = pool.Exec(ctx, "DELETE FROM users WHERE email='direct@example.test'")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE email='direct@example.test'")
+	})
+	tokens, err := auth.NewTokenManager("test-only-jwt-secret-key-for-registration", time.Hour)
+	require.NoError(t, err)
+	svc := service.New(postgres.NewStore(pool), nil, tokens, "")
+	router := chi.NewRouter()
+	httpapi.MountRoutes(router, &httpapi.Handler{
+		DB: svc.Store, Svc: svc, Tokens: tokens,
+		RegistrationOrigin: registrationOrigin,
+		Registration: &service.Registration{
+			Service:           svc,
+			CodeSecret:        "test-only-registration-configuration",
+			DirectEmailSignUp: true,
+		},
+	}, "")
+	srv := httptest.NewServer(router)
+	t.Cleanup(srv.Close)
+
+	capResp, capBody := registrationRequest(t, srv, "GET", "/api/auth/capabilities", registrationOrigin, "", nil, nil)
+	require.Equal(t, http.StatusOK, capResp.StatusCode)
+	var caps map[string]bool
+	require.NoError(t, json.Unmarshal(capBody, &caps))
+	require.True(t, caps["emailSignUp"])
+	require.False(t, caps["emailVerify"])
+	require.False(t, caps["executiveSignUp"])
+
+	execResp, _ := registrationJSON(t, srv, "/api/auth/register", map[string]string{
+		"name": "Executive", "email": "exec-direct@example.test", "password": "registration test phrase", "role": "executive",
+	}, nil)
+	require.Equal(t, http.StatusBadRequest, execResp.StatusCode)
+
+	in := map[string]string{
+		"name": "Direct Applicant", "email": " Direct@Example.test ", "password": "registration test phrase",
+		"returnTo": "/apply?campaignId=camp-2&positionId=pos-3",
+	}
+	resp, data := registrationJSON(t, srv, "/api/auth/register", in, nil)
+	require.Equal(t, http.StatusCreated, resp.StatusCode, string(data))
+	var session service.RegistrationSession
+	require.NoError(t, json.Unmarshal(data, &session))
+	require.NotEmpty(t, session.Token)
+	require.Equal(t, "applicant", session.User.Role)
+	require.Equal(t, in["returnTo"], session.ReturnTo)
+
+	var verifiedAt *time.Time
+	require.NoError(t, pool.QueryRow(context.Background(), "SELECT email_verified_at FROM users WHERE email='direct@example.test'").Scan(&verifiedAt))
+	require.Nil(t, verifiedAt)
+
+	dupResp, _ := registrationJSON(t, srv, "/api/auth/register", in, nil)
+	require.Equal(t, http.StatusConflict, dupResp.StatusCode)
+
+	loginResp, loginData := registrationJSON(t, srv, "/api/auth/login", map[string]string{
+		"email": "DIRECT@example.test", "password": in["password"],
+	}, nil)
+	require.Equal(t, http.StatusOK, loginResp.StatusCode, string(loginData))
+	require.Contains(t, string(loginData), session.User.ID)
 }
